@@ -1,0 +1,1278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velvet Tower</title>
+<meta name="description" content="Build a nightclub empire from a squalid dive to a downtown tower">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 12px 20px auto 20px; display: flex; justify-content: space-between; font-size: 18px; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); z-index: 5; }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); max-width: 760px; }
+  .screen button, .screen [data-click], .screen input { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 17px; text-align: left; }
+  #title h1 { font-size: 52px; margin-bottom: 10px; }
+  #seats { margin: 14px auto 8px; display: grid; gap: 5px; width: 620px; max-width: 84vw; }
+  .seat { display: grid; grid-template-columns: 12px minmax(0, 1fr) 96px 200px; align-items: center; gap: 10px; font-size: 14px; text-align: left; }
+  .seat i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+  .seat .nm { font: inherit; font-size: 16px; min-width: 0; padding: 5px 9px; border-radius: 7px; color: var(--c); background: var(--background); border: 1px solid color-mix(in srgb, var(--c) 50%, transparent); outline: none; }
+  .seat .nm:focus { border-color: var(--c); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); }
+  .seat button.act { margin: 0; padding: 4px 8px; font-size: 14px; white-space: nowrap; }
+  .seat button.act.human { border-color: var(--c); color: var(--c); }
+  .seat .skill { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .seat .skill input { width: 84px; margin: 0; accent-color: var(--c); cursor: pointer; }
+  .seat.human .skill { visibility: hidden; }
+
+  .panel { position: fixed; background: color-mix(in srgb, var(--background) 86%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); border-radius: 10px; font-size: 13px; }
+  body[data-state="title"] .panel, body[data-state="help"] .panel { display: none; }
+  #players { left: 14px; top: 46px; width: 236px; padding: 6px; }
+  .prow { padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; margin: 2px 0; }
+  .prow.cur { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+  .prow.out { opacity: 0.35; }
+  .pn { font-weight: bold; color: var(--c); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pn i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 4px; }
+  .pips { display: flex; gap: 3px; margin: 4px 0; }
+  .pips b { flex: 1; height: 5px; border-radius: 2px; background: color-mix(in srgb, var(--foreground) 18%, transparent); }
+  .pips b.on { background: var(--c); }
+  .ps { display: flex; justify-content: space-between; gap: 6px; }
+  .cash { font-weight: bold; }
+  .heat { color: var(--red); }
+  .delta { float: right; font-weight: bold; }
+  .delta.up { color: var(--green); } .delta.down { color: var(--red); }
+  #side { right: 14px; top: 46px; width: 240px; padding: 10px 12px; }
+  #side h3 { margin: 0 0 4px; font-size: 15px; color: var(--accent); }
+  #side .row { display: flex; justify-content: space-between; margin: 2px 0; }
+  #side p { margin: 4px 0; }
+  #log { right: 14px; bottom: 14px; width: 240px; padding: 8px 12px; }
+  #log div { margin: 4px 0; padding-left: 8px; border-left: 3px solid var(--c); opacity: 0.7; }
+  #log div:last-child { opacity: 1; }
+  #bar { left: 50%; bottom: 14px; transform: translateX(-50%); padding: 10px 16px; text-align: center; font-size: 15px; max-width: min(720px, calc(100vw - 560px)); min-width: 300px; }
+  #bar .msg { margin-bottom: 6px; }
+  #bar:empty, #card:empty, #log:empty { display: none; }
+  button.act { font: inherit; color: var(--foreground); background: color-mix(in srgb, var(--foreground) 10%, var(--background)); border: 1px solid color-mix(in srgb, var(--foreground) 30%, transparent); border-radius: 8px; padding: 6px 12px; margin: 3px; cursor: pointer; pointer-events: auto; }
+  button.act:hover { border-color: var(--accent); }
+  button.act.main { border-color: var(--accent); }
+  button.act.off { opacity: 0.4; }
+  button.act b { color: var(--accent); margin-right: 6px; }
+  #card { left: 50%; top: 22%; transform: translateX(-50%); width: 400px; max-width: 80vw; padding: 18px 22px; text-align: center; font-size: 16px; border: 2px solid var(--yellow); box-shadow: 0 10px 50px color-mix(in srgb, var(--background) 80%, black); z-index: 3; }
+  #card .tag { color: var(--yellow); font-weight: bold; letter-spacing: 3px; font-size: 14px; }
+  #card .tag.bad { color: var(--red); } #card .tag.good { color: var(--green); }
+  #card .t { font-size: 17px; margin: 12px 0; }
+  #card .r { font-weight: bold; margin: 10px 0; }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body data-state="title">
+<div id="hud"><span>ROUND <span id="score">0</span></span><span class="dim">FASTEST WIN <span id="best">—</span></span></div>
+
+<div id="players" class="panel"></div>
+<div id="side" class="panel"></div>
+<div id="log" class="panel"></div>
+<div id="bar" class="panel"></div>
+<div id="card" class="panel"></div>
+
+<div id="title" class="screen show"><div>
+  <h1>VELVET TOWER</h1>
+  <p>Climb from a squalid dive in Lowtown to owning an entire downtown tower,<br>before your rivals beat you to it.</p>
+  <div id="seats"></div>
+  <p class="dim" style="font-size:14px">click a club to rename it · <span class="key">2</span>–<span class="key">5</span> switch a seat between bot and human · slide to set a bot's skill</p>
+  <p style="margin-top:14px"><span class="key">Space</span> <span id="startword">to open the doors</span><span id="resume" hidden> · <span class="key">N</span> for a new game</span></p>
+  <p class="dim">? for rules and controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+  <p class="dim">Your game is saved every turn</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>HOW TO PLAY</h1>
+  <p style="font-size:15px">Roll around the city. Buy businesses: rivals who land on them pay you, and they pay out<br>each lap. Illicit ones pay far more but raise your <span style="color:var(--red)">heat</span>, and raids fine you per point of heat.<br>Spend cash to upgrade your club. First to own The Entire Tower wins.<br>Up to five can play on one keyboard, taking turns: set the seats on the title screen.</p>
+  <table>
+    <tr><td class="key">Space / Enter</td><td>Roll, buy, accept, continue</td></tr>
+    <tr><td class="key">N / X</td><td>Pass, decline</td></tr>
+    <tr><td class="key">U</td><td>Upgrade your club (before rolling)</td></tr>
+    <tr><td class="key">B</td><td>Bribe the cops: lose 2 heat (before rolling)</td></tr>
+    <tr><td class="key">← → / mouse</td><td>Inspect a space on the board</td></tr>
+    <tr><td class="key">F</td><td>Fast-forward bots on or off</td></tr>
+    <tr><td class="key">2 – 5</td><td>On the title screen: make a seat a bot or a human</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'velvet-tower';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'lower';                  // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => String(Math.floor(value));
+const KEY_REPEAT = true;                  // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+  upgrade: ['KeyU'], bribe: ['KeyB'], no: ['KeyN', 'KeyX'], fast: ['KeyF'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — replace this whole section with your game, keeping its shape:
+//   build()            once, at load: meshes, materials, lights, anything reused
+//   reset()            before every round: put everything back to the start
+//   update(dt)         every fixed step while playing: input, movement, rules
+//   draw(dt, alpha)    optional, every frame in every state: animation and effects that change no rules
+//   resized()          optional, at load and when the window changes: fit the camera
+//   screenInput(code)  optional, keys on the title and end screens; return true to keep a key from starting
+//   score              what the HUD shows; set it as the game goes
+//   random()           use instead of Math.random(), so #seed=1 plays the same round every time
+//   endRound(won, { title, detail })   call when the round is lost (false) or won (true)
+// =============================================================================
+const S = 2.2, HALF = 3.5 * S, HOP = 0.1, DEFAULT_CLUB = 'The Velvet Room';
+const LEVELS = [
+  { name: 'Squalid Dive', where: 'Lowtown', h: 0.7, w: 1.5 },
+  { name: 'Basement Bar', where: 'Lowtown', h: 1.0, w: 1.5 },
+  { name: 'Dance Hall', where: 'Midtown', h: 1.5, w: 1.65 },
+  { name: 'Uptown Lounge', where: 'Uptown', h: 2.1, w: 1.7 },
+  { name: 'Tower Lobby Club', where: 'Downtown', h: 3.0, w: 1.5 },
+  { name: 'Half the Tower', where: 'Downtown', h: 4.2, w: 1.5 },
+  { name: 'Most of the Tower', where: 'Downtown', h: 5.6, w: 1.5 },
+  { name: 'The Entire Tower', where: 'Downtown', h: 7.0, w: 1.6 },
+];
+const TAKE = [200, 300, 450, 650, 900, 1200, 1550, 0];      // collected each lap, by club level
+const UPCOST = [350, 550, 800, 1100, 1500, 2000, 2600];     // to leave each level
+const DISTRICTS = ['Lowtown', 'Midtown', 'Uptown', 'Downtown'];
+const RIVALS = [
+  { name: 'Neon Viper', risk: 5 }, { name: 'Glasshouse', risk: 1 },
+  { name: 'Low Tide', risk: 3 }, { name: 'The Gilded Moth', risk: 4 },
+];
+const PCOL = [PALETTE.magenta, PALETTE.cyan, PALETTE.green, PALETTE.orange, PALETTE.blue];
+
+const B = (name, price, illicit) => ({ kind: 'biz', name, price, illicit: !!illicit });
+const CH = { kind: 'chance', name: 'Chance', desc: 'Draw a card: a lucky break, legal trouble, or an offer you maybe should refuse.' };
+const SP = [
+  { kind: 'start', name: 'Opening Night', desc: 'Every time you pass, collect your club\'s take plus income from your businesses.' },
+  B('Bootleg Still', 120, 1), CH, B('Jukebox Repair', 100, 0),
+  { kind: 'health', name: 'Health Inspector', desc: 'Pay $30 per club level.' },
+  B('Back-Alley Card Room', 160, 1), B('Late-Night Diner', 140, 0),
+  { kind: 'lockup', name: 'Lockup', desc: 'Just visiting, unless a raid lands you here for a turn.' },
+  B('Record Shop', 200, 0),
+  { kind: 'mob', name: 'Mob Collector', desc: 'Pay $50 per club level for protection. Free if you run 2 or more rackets.' },
+  B('Pawn & Fence', 240, 1), CH, B('Taxi Fleet', 220, 0), B('Numbers Racket', 280, 1),
+  { kind: 'party', name: 'VIP Afterparty', desc: 'Collect $100 plus $40 per club level.' },
+  B('Pirate Radio', 320, 1),
+  { kind: 'license', name: 'Licensing Board', desc: 'Pay $60 per club level.' },
+  B('Indie Record Label', 300, 0), CH, B('Promo Agency', 340, 0), B('Smugglers\' Dock', 380, 1),
+  { kind: 'raid', name: 'Police Raid', desc: 'Fined $80 per point of heat. Heat of 5 or more means a night in Lockup.' },
+  B('Sound Studio', 400, 0), CH, B('High-Roller Den', 460, 1),
+  { kind: 'tax', name: 'Tax Office', desc: 'Pay 10% of your cash.' },
+  B('Fashion House', 440, 0), B('Offshore Bank', 520, 1),
+];
+
+const CARDS = [
+  { tag: 'LUCKY BREAK', t: 'A touring DJ drops in for a surprise set. The queue wraps around the block.', r: 'Collect $150', fx: p => gain(p, 150) },
+  { tag: 'LUCKY BREAK', t: 'A dance craze is born on your floor and the whole city wants in.', r: 'Collect $70 per club level', fx: p => gain(p, 70 * p.level) },
+  { tag: 'LUCKY BREAK', t: 'A film star books your VIP room for a birthday.', r: 'Collect $250', fx: p => gain(p, 250) },
+  { tag: 'LUCKY BREAK', t: 'Your best bartender charms regulars away from every rival in town.', r: 'Collect $50 from each rival', fx: p => { for (const q of G.players) if (q !== p && !q.out && state === 'playing') pay(q, 50, p.i); } },
+  { tag: 'LUCKY BREAK', t: 'The city hands out grants to live music venues with clean records.', r: 'Collect $200, if your heat is 1 or less', fx: p => p.heat <= 1 ? gain(p, 200) : log(`${p.name} is too hot for a city grant`, p.i) },
+  { tag: 'LUCKY BREAK', t: 'Tonight is a relaunch party, and everyone who matters is coming.', r: 'Advance to Opening Night and collect', fx: p => { p.pos = 0; payday(p); } },
+  { tag: 'LEGAL TROUBLE', t: 'The health inspector finds something with a tail in the cellar.', r: 'Pay $40 per club level', fx: p => pay(p, 40 * p.level) },
+  { tag: 'LEGAL TROUBLE', t: 'The neighbours file a noise complaint. Again.', r: 'Pay $80', fx: p => pay(p, 80) },
+  { tag: 'LEGAL TROUBLE', t: 'Your liquor licence is up for renewal.', r: 'Pay $100', fx: p => pay(p, 100) },
+  { tag: 'LEGAL TROUBLE', t: 'The taxman takes a long, slow look at your books.', r: 'Pay 10% of your cash, or 20% if your heat is 3 or more', fx: p => pay(p, p.cash * (p.heat >= 3 ? 0.2 : 0.1)) },
+  { tag: 'LEGAL TROUBLE', t: 'A burst pipe floods the dance floor.', r: 'Pay $150', fx: p => pay(p, 150) },
+  { tag: 'LEGAL TROUBLE', t: 'The sound system blows up in the middle of the headline set.', r: 'Pay $100', fx: p => pay(p, 100) },
+  { tag: 'CRIMINAL', t: 'Undercover cops have been in the crowd all night.', r: 'Police raid: $80 per point of heat', fx: p => raid(p) },
+  { tag: 'CRIMINAL', t: 'The mob wants a taste of the door money.', r: 'Pay $50 per club level. Free if you run 2 or more rackets', fx: p => rackets(p.i) >= 2 ? log(`The mob lets ${p.name} be. Family is family`, p.i) : pay(p, 50 * p.level) },
+  { tag: 'CRIMINAL', t: 'A turf war spills onto your street and takes your windows with it.', r: 'Pay $60 per club level', fx: p => pay(p, 60 * p.level) },
+  { tag: 'CRIMINAL', t: 'Somebody talked. The squad cars are already outside.', r: 'Go straight to Police Raid', fx: p => { p.pos = 21; raid(p); } },
+  { tag: 'LUCKY BREAK', t: 'Your lawyer makes a certain file disappear.', r: 'Lose 2 heat', fx: p => { p.heat = Math.max(0, p.heat - 2); } },
+  { tag: 'OPPORTUNITY', t: 'A man in a camel coat wants to wash some cash through your tills.', r: 'Take the deal: +$350 and +2 heat', heat: 2, yes: p => { p.heat += 2; gain(p, 350); } },
+  { tag: 'OPPORTUNITY', t: 'A truckload of champagne "fell off" another truck. It could be yours.', r: 'Buy it cheap: +$200 and +1 heat', heat: 1, yes: p => { p.heat += 1; gain(p, 200); } },
+  { tag: 'OPPORTUNITY', t: 'The fire marshal says you are over capacity. He also says he likes envelopes.', r: 'Envelope: pay $40, +1 heat. Refuse: pay $160', heat: 1, yes: p => { p.heat += 1; pay(p, 40); }, no: p => pay(p, 160) },
+  { tag: 'OPPORTUNITY', t: 'High rollers want a private, unlicensed poker night upstairs.', r: 'Host it: +1 heat, then 60% chance of +$450, otherwise a police raid', heat: 1, yes: p => { p.heat += 1; if (random() < 0.6) gain(p, 450); else raid(p); } },
+  { tag: 'OPPORTUNITY', t: 'A councillor offers to tidy up your record in exchange for a "donation".', r: 'Donate: pay $200, lose 3 heat', heat: -3, yes: p => { p.heat = Math.max(0, p.heat - 3); pay(p, 200); } },
+];
+
+const SKILLS = ['Pushover', 'Easygoing', 'Street-smart', 'Shrewd', 'Kingpin'];
+let seats = [];                           // the title screen's five seats: { human, skill, name }
+let G, AUTO = false, fast = false, wantFresh = false, saveExists = false, inspect = 0;
+let composer = null, clockT = 0;
+const clickQ = new Set(), deltas = [0, 1, 2, 3, 4].map(() => ({ n: 0, until: 0 }));
+const tiles = [], marks = [], tokens = [], buildings = [], dice = [];
+let cursor, turnRing, dust, confetti, markMats, lastPX = 9, lastPY = 9;
+
+// ---------------------------------------------------------------- rules
+function newGame(name) {
+  const players = [{ name, risk: 3 }, ...RIVALS].map((r, i) => ({ i, name: r.name, risk: r.risk, human: i === 0, skill: 3, cash: 800, level: 1, pos: 0, heat: 0, skip: 0, out: false }));
+  return { v: 2, view: 0, players, owner: Array(28).fill(null), turn: 0, round: 1, phase: 'pre', timer: 0, dice: [3, 4], steps: 0, deck: [], card: null, msg: '', log: [] };
+}
+const isHuman = () => G.players[G.turn].human && !AUTO;
+const soloHuman = () => G.players.filter(p => p.human).length === 1;
+const money = n => '$' + Math.round(n).toLocaleString();
+const bizOf = i => G.owner.reduce((a, o, s) => (o === i && a.push(s), a), []);
+const rackets = i => bizOf(i).filter(s => SP[s].illicit).length;
+const bribeCost = p => 100 + 25 * p.level;
+function feeFor(s) {
+  const o = G.owner[s], d = Math.floor(s / 7);
+  const n = o === null ? 1 : bizOf(o).filter(x => Math.floor(x / 7) === d).length;
+  return Math.round(SP[s].price * (SP[s].illicit ? 0.45 : 0.25) * (1 + 0.25 * (Math.max(n, 1) - 1)) / 5) * 5;
+}
+const incomeFor = s => Math.round(SP[s].price * (SP[s].illicit ? 0.18 : 0.10) / 5) * 5;
+const netWorth = i => G.players[i].cash + bizOf(i).reduce((a, s) => a + SP[s].price, 0) + UPCOST.slice(0, G.players[i].level - 1).reduce((a, b) => a + b, 0);
+
+function log(text, who = null) {
+  G.log.push({ t: text, c: who });
+  if (G.log.length > 12) G.log.shift();
+  G.msg = text;
+}
+function flash(i, n) {
+  const d = deltas[i], now = performance.now();
+  d.n = (now < d.until ? d.n : 0) + n;
+  d.until = now + 1600;
+}
+function sfx(kind, who) {
+  const mine = !!G.players[who]?.human, v = mine ? 1 : 0.4;
+  if (kind === 'gain') { sound(988, 0.07, 'triangle', 988, 0.12 * v); sound(1319, 0.16, 'triangle', 1319, 0.1 * v); }
+  else if (kind === 'pay') sound(300, 0.18, 'sawtooth', 140, 0.09 * v);
+  else if (kind === 'buy') { sound(523, 0.08, 'square', 523, 0.08 * v); sound(784, 0.14, 'square', 784, 0.07 * v); }
+  else if (kind === 'raid') { sound(600, 0.5, 'sawtooth', 950, 0.1 * v); sound(900, 0.5, 'sine', 620, 0.1 * v); if (mine) shake = 0.35; }
+  else if (kind === 'card') noise(0.08, 0.15 * v, 5000);
+  else if (kind === 'no') sound(160, 0.12, 'square', 120, 0.08);
+  else if (kind === 'up') [523, 659, 784, 1047].forEach((f, k) => sound(f, 0.25 + k * 0.08, 'triangle', f, 0.11 * v));
+}
+function gain(p, n) {
+  n = Math.round(n);
+  if (n <= 0) return;
+  p.cash += n; flash(p.i, n); sfx('gain', p.i);
+}
+function pay(p, n, to = null) {
+  n = Math.max(0, Math.round(n));
+  if (!n) return;
+  p.cash -= n; flash(p.i, -n); sfx('pay', p.i);
+  if (to !== null) { G.players[to].cash += n; flash(to, n); }
+  if (p.cash < 0) liquidate(p);
+}
+function liquidate(p) {
+  const mine = bizOf(p.i).sort((a, b) => SP[a].price - SP[b].price);
+  while (p.cash < 0 && mine.length) {
+    const s = mine.shift(), v = Math.round(SP[s].price * 0.6);
+    G.owner[s] = null;
+    if (SP[s].illicit) p.heat = Math.max(0, p.heat - 1);
+    p.cash += v;
+    log(`${p.name} sells ${SP[s].name} for ${money(v)} to cover debts`, p.i);
+  }
+  while (p.cash < 0 && p.level > 1) {
+    p.level--;
+    p.cash += Math.round(UPCOST[p.level - 1] * 0.5);
+    log(`${p.name} is forced to downsize to a ${LEVELS[p.level - 1].name}`, p.i);
+  }
+  if (p.cash < 0) bankrupt(p);
+}
+function bankrupt(p) {
+  p.out = true; p.cash = 0;
+  log(`${p.name} goes bust and shutters for good`, p.i);
+  if (p.human && !AUTO) noise(0.6, 0.3, 500);
+  if (p.human && !AUTO && !G.players.some(q => q.human && !q.out)) {      // the last human at the table is gone
+    score = G.round;
+    if (!FIXED_SEED) { saved.remove('state'); saveExists = false; }
+    return endRound(false, { title: 'BANKRUPT', detail: `The bailiffs padlocked ${p.name} in round ${G.round}.` });
+  }
+  const alive = G.players.filter(q => !q.out);
+  if (alive.length === 1) declare(alive[0]);
+}
+function declare(p) {
+  const mine = p.human && !AUTO, hs = G.players.filter(q => q.human);
+  const you = mine ? p : hs.reduce((a, q) => q.level > a.level ? q : a, hs[0] ?? G.players[0]);
+  score = G.round;
+  if (!FIXED_SEED) { saved.remove('state'); saveExists = false; }
+  const b = buildings[p.i];
+  for (let k = 0; k < 3; k++) burst(b.group.position.x, LEVELS[7].h * (0.5 + k * 0.25), b.group.position.z, PCOL[p.i]);
+  if (mine) [523, 659, 784, 1047, 1319].forEach((f, k) => sound(f, 0.5 + k * 0.15, 'triangle', f, 0.12));
+  else sound(330, 0.9, 'sawtooth', 110, 0.12);
+  endRound(mine, mine
+    ? { title: 'TOWER OWNER', detail: `${you.name} owns an entire downtown tower. Round ${G.round}, net worth ${money(netWorth(you.i))}.` }
+    : { title: 'OUTPLAYED', detail: `${p.name} took an entire tower in round ${G.round}. ${you.name} made it to ${LEVELS[you.level - 1].name}.` });
+}
+function tryUpgrade(p, loud) {
+  if (p.level >= 8) return false;
+  const cost = UPCOST[p.level - 1];
+  if (p.cash < cost) { if (loud) { sfx('no'); G.msg = `You need ${money(cost)} to upgrade.`; } return false; }
+  p.cash -= cost; p.level++; flash(p.i, -cost);
+  log(p.level === 8 ? `${p.name} now owns The Entire Tower` : `${p.name} moves up: ${LEVELS[p.level - 1].name}, ${LEVELS[p.level - 1].where}`, p.i);
+  sfx('up', p.i);
+  const b = buildings[p.i];
+  burst(b.group.position.x, LEVELS[p.level - 1].h + 0.5, b.group.position.z, PCOL[p.i]);
+  if (p.level === 8) declare(p);
+  return true;
+}
+function tryBribe(p, loud) {
+  const cost = bribeCost(p);
+  if (p.heat <= 0 || p.cash < cost) { if (loud) { sfx('no'); G.msg = p.heat <= 0 ? 'No heat to cool off.' : `A bribe costs ${money(cost)}.`; } return false; }
+  p.cash -= cost; p.heat = Math.max(0, p.heat - 2); flash(p.i, -cost);
+  log(`${p.name} bribes the precinct. Heat down to ${p.heat}`, p.i);
+  sfx('pay', p.i);
+  return true;
+}
+function raid(p) {
+  sfx('raid', p.i);
+  if (p.heat <= 0) return log(`Raid on ${p.name}: squeaky clean, nothing found`, p.i);
+  const fine = 80 * p.heat, jail = p.heat >= 5;
+  log(`Raid! ${p.name} is fined ${money(fine)}${jail ? ' and hauled off to Lockup' : ''}`, p.i);
+  p.heat = Math.max(0, p.heat - 2);
+  if (jail) { p.pos = 7; p.skip = 1; }
+  pay(p, fine);
+}
+function payday(p) {
+  const total = TAKE[p.level - 1] + bizOf(p.i).reduce((a, s) => a + incomeFor(s), 0);
+  log(`${p.name} banks ${money(total)} on Opening Night`, p.i);
+  gain(p, total);
+}
+function buy(p, s) {
+  p.cash -= SP[s].price; flash(p.i, -SP[s].price);
+  G.owner[s] = p.i;
+  if (SP[s].illicit) p.heat++;
+  log(`${p.name} buys ${SP[s].name} for ${money(SP[s].price)}`, p.i);
+  sfx('buy', p.i);
+}
+function land(p) {
+  const s = p.pos, sp = SP[s], lv = p.level;
+  if (p.human) inspect = s;
+  switch (sp.kind) {
+    case 'biz': {
+      const o = G.owner[s];
+      if (o === null) {
+        if (p.cash >= sp.price) { G.phase = 'buy'; G.timer = 0.45; G.msg = ''; return; }
+        log(`${p.name} can't afford ${sp.name}`, p.i);
+      } else if (o === p.i) log(`${p.name} checks in on ${sp.name}`, p.i);
+      else { const f = feeFor(s); log(`${p.name} pays ${money(f)} to ${G.players[o].name} at ${sp.name}`, p.i); pay(p, f, o); }
+      break;
+    }
+    case 'chance':
+      if (!G.deck.length) { G.deck = CARDS.map((_, k) => k); for (let k = G.deck.length - 1; k > 0; k--) { const j = Math.floor(random() * (k + 1)); [G.deck[k], G.deck[j]] = [G.deck[j], G.deck[k]]; } }
+      G.card = { id: G.deck.pop(), who: p.i };
+      G.phase = CARDS[G.card.id].yes ? 'choice' : 'card';
+      G.timer = 4.2; G.msg = '';
+      sfx('card', p.i);
+      return;
+    case 'health': log(`Health Inspector: ${p.name} pays ${money(30 * lv)}`, p.i); pay(p, 30 * lv); break;
+    case 'license': log(`Licensing Board: ${p.name} pays ${money(60 * lv)}`, p.i); pay(p, 60 * lv); break;
+    case 'tax': { const f = Math.round(p.cash * 0.1); log(`Tax Office: ${p.name} pays ${money(f)}`, p.i); pay(p, f); break; }
+    case 'mob':
+      if (rackets(p.i) >= 2) log(`The Mob Collector waves ${p.name} through. Family`, p.i);
+      else { log(`Mob Collector: ${p.name} pays ${money(50 * lv)} protection`, p.i); pay(p, 50 * lv); }
+      break;
+    case 'party': log(`VIP Afterparty: ${p.name} pockets ${money(100 + 40 * lv)}`, p.i); gain(p, 100 + 40 * lv); break;
+    case 'raid': raid(p); break;
+    case 'lockup': log(`${p.name} is just visiting the Lockup`, p.i); break;
+    case 'start': break;
+  }
+  endTurn(['health', 'license', 'tax', 'mob', 'raid'].includes(sp.kind) ? 3 : 0);
+}
+function endTurn(hold = 0) {             // hold: extra seconds to keep a card result or penalty on screen
+  if (state !== 'playing') return;
+  G.phase = 'end';
+  G.timer = Math.max(isHuman() ? 0.9 : 0.45, hold);
+}
+function nextTurn() {
+  let t = G.turn;
+  do { t = (t + 1) % 5; if (t === 0) G.round++; } while (G.players[t].out);
+  G.turn = t;
+  beginTurn(true);
+}
+function beginTurn(save) {
+  score = G.round;
+  G.card = null;
+  if (isHuman()) G.view = G.turn;
+  if (save && !FIXED_SEED && !AUTO) { saved.set('state', G); saveExists = true; }
+  const p = G.players[G.turn];
+  if (p.skip > 0) {
+    p.skip--;
+    log(`${p.name} spends the night in Lockup`, p.i);
+    G.phase = 'end'; G.timer = 2;
+  } else { G.phase = 'pre'; G.timer = 0.3; if (isHuman()) G.msg = ''; }
+}
+function startRoll() {
+  G.dice = [1 + Math.floor(random() * 6), 1 + Math.floor(random() * 6)];
+  G.phase = 'rolling'; G.timer = 0.55; G.msg = '';
+  noise(0.3, isHuman() ? 0.2 : 0.07, 3000);
+}
+// Bots by skill, 1 to 5. What wins is appetite: businesses, rackets above all, earn far more than
+// their heat costs. So a pushover dithers, hoards and often forgets to plan, while a kingpin buys up
+// the town early, shrugs off heat and bets everything on the last upgrade.
+//   skip: chance of forgetting to plan a turn · buy: chance of even considering a purchase
+//   spare: how big a rainy-day fund it keeps · ill, leg: club level up to which it still buys rackets
+//   and legit businesses over saving for an upgrade · hot: heat it tolerates beyond its temperament
+const BOT = [
+  { skip: 0.35, buy: 0.6, spare: 1.8, ill: 0, leg: 0, hot: 0 },
+  { skip: 0.1, buy: 0.9, spare: 1.2, ill: 1, leg: 0, hot: 0 },
+  { skip: 0, buy: 1, spare: 1, ill: 2, leg: 1, hot: 0 },
+  { skip: 0, buy: 1, spare: 1, ill: 5, leg: 3, hot: 2 },
+  { skip: 0, buy: 1, spare: 0.6, ill: 5, leg: 3, hot: 3 },
+];
+function aiPre(p) {
+  const b = BOT[p.skill - 1], sharp = p.skill >= 4;
+  if (random() < b.skip) return;
+  if (sharp ? p.heat >= 5 && p.pos >= 9 && p.pos <= 19 && p.cash >= bribeCost(p) + 150 : p.skill > 1 && p.heat >= 4 && p.cash >= bribeCost(p) + 300) tryBribe(p);
+  const spare = () => p.skill >= 3 && p.level === 7 ? 0 : (100 + 40 * p.level) * b.spare;      // the last upgrade wins: no fund needed
+  while (state === 'playing' && p.level < 8 && p.cash >= UPCOST[p.level - 1] + spare()) tryUpgrade(p);
+}
+function aiBuy(p, s) {
+  const sp = SP[s], b = BOT[p.skill - 1];
+  if (random() >= b.buy) return false;
+  if (p.cash - sp.price < (100 + 40 * p.level) * b.spare) return false;
+  if (sp.illicit && p.heat >= p.risk + b.hot) return false;
+  if (p.level <= (sp.illicit ? b.ill : b.leg)) return true;
+  return p.level < 6 && p.cash < UPCOST[p.level - 1] * 0.9;
+}
+function aiAccept(p, c) {
+  const b = BOT[p.skill - 1];
+  if (random() < b.skip) return random() < 0.5;
+  if (p.skill >= 4) return c.heat > 0 ? p.heat + c.heat <= 4 : p.heat >= 5 && p.cash >= 500;
+  return c.heat > 0 ? p.heat + c.heat <= p.risk + b.hot : p.heat >= 3 && p.cash >= 500;
+}
+
+function update(dt) {
+  if (wasPressed('fast')) fast = !fast;
+  if (wasPressed('left')) inspect = (inspect + 27) % 28;
+  if (wasPressed('right')) inspect = (inspect + 1) % 28;
+  const p = G.players[G.turn], human = isHuman();
+  const press = a => human && (wasPressed(a) || clickQ.has(a));
+  G.timer -= dt * (fast && !human ? 3 : 1);
+  switch (G.phase) {
+    case 'pre':
+      if (human) {
+        if (press('upgrade')) tryUpgrade(p, true);
+        else if (press('bribe')) tryBribe(p, true);
+        else if (press('action')) startRoll();
+      } else if (G.timer <= 0) { aiPre(p); if (state === 'playing') startRoll(); }
+      break;
+    case 'rolling':
+      if (G.timer <= 0) { G.steps = G.dice[0] + G.dice[1]; G.phase = 'moving'; G.timer = HOP; }
+      break;
+    case 'moving':
+      if (G.timer <= 0) {
+        p.pos = (p.pos + 1) % 28; G.steps--;
+        sound(500 + (12 - G.steps) * 25, 0.03, 'triangle', 700, human ? 0.07 : 0.025);
+        if (p.pos === 0) payday(p);
+        if (G.steps <= 0) land(p); else G.timer = HOP;
+      }
+      break;
+    case 'buy': {
+      let d = null;
+      if (human) { if (press('action')) d = true; else if (press('no')) d = false; }
+      else if (G.timer <= 0) d = aiBuy(p, p.pos);
+      if (d !== null) {
+        if (d) buy(p, p.pos); else log(`${p.name} passes on ${SP[p.pos].name}`, p.i);
+        endTurn();
+      }
+      break;
+    }
+    case 'card':
+      if (human ? press('action') : G.timer <= 0) {
+        const c = CARDS[G.card.id];
+        G.card = null;
+        log(`${p.name}: ${c.r}`, p.i);
+        c.fx(p);
+        endTurn(3);
+      }
+      break;
+    case 'choice': {
+      const c = CARDS[G.card.id];
+      let d = null;
+      if (human) { if (press('action')) d = true; else if (press('no')) d = false; }
+      else if (G.timer <= 0) d = aiAccept(p, c);
+      if (d !== null) {
+        G.card = null;
+        log(d ? `${p.name} says yes. ${c.r.split(':')[0]}` : `${p.name} walks away from the offer`, p.i);
+        if (d) c.yes(p); else c.no?.(p);
+        endTurn(3);
+      }
+      break;
+    }
+    case 'end':
+      if (G.timer <= 0 || press('action')) nextTurn();
+      break;
+  }
+  clickQ.clear();
+}
+
+function screenInput(code) {
+  if (code === 'KeyN' && state === 'title' && saveExists) { wantFresh = true; startRound(); return true; }
+  const seat = ['Digit2', 'Digit3', 'Digit4', 'Digit5'].indexOf(code) + 1;
+  if (seat && state === 'title') { seats[seat].human = !seats[seat].human; sound(seats[seat].human ? 660 : 440, 0.06, 'triangle'); paintSeats(); }
+  return false;
+}
+
+// ---------------------------------------------------------------- the board
+const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+function tilePos(i) {
+  if (i < 7) return [-HALF, HALF - i * S];
+  if (i < 14) return [-HALF + (i - 7) * S, -HALF];
+  if (i < 21) return [HALF, -HALF + (i - 14) * S];
+  return [HALF - (i - 21) * S, HALF];
+}
+const SLOT = [[0, 0.15], [-0.62, -0.45], [0.62, -0.45], [-0.62, 0.55], [0.62, 0.55]];
+function wrapText(g, text, maxW) {
+  const lines = [];
+  let line = '';
+  for (const w of text.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (line && g.measureText(t).width > maxW) { lines.push(line); line = w; } else line = t;
+  }
+  lines.push(line);
+  return lines;
+}
+function canvasTexture(w, h, paint) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+function tileTexture(i) {
+  const sp = SP[i], dark = PALETTE.mode === 'dark';
+  const districtColor = mix(PALETTE.muted, PALETTE.accent, [0, 0.4, 0.7, 1][Math.floor(i / 7)]);
+  const special = { start: PALETTE.green, chance: PALETTE.yellow, health: PALETTE.blue, license: PALETTE.blue, tax: PALETTE.blue, mob: PALETTE.red, raid: PALETTE.red, lockup: PALETTE.muted, party: PALETTE.magenta }[sp.kind];
+  return canvasTexture(256, 256, g => {
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (sp.kind === 'biz') {
+      const face = mix(PALETTE.background, PALETTE.foreground, dark ? 0.07 : 0.04), ink = mix(PALETTE.foreground, dark ? '#ffffff' : '#000000', 0.55);
+      g.fillStyle = sp.illicit ? mix(face, PALETTE.red, 0.16) : face;
+      g.fillRect(0, 0, 256, 256);
+      g.fillStyle = districtColor; g.fillRect(0, 0, 256, 50);
+      if (sp.illicit) {
+        g.fillStyle = mix(districtColor, PALETTE.background, 0.35);
+        for (let x = -50; x < 256; x += 28) { g.beginPath(); g.moveTo(x, 50); g.lineTo(x + 14, 50); g.lineTo(x + 64, 0); g.lineTo(x + 50, 0); g.fill(); }
+      }
+      g.font = 'bold 26px sans-serif';
+      const label = sp.illicit ? 'ILLICIT' : 'LEGIT', lw = g.measureText(label).width + 20;
+      g.fillStyle = PALETTE.background; g.fillRect(128 - lw / 2, 9, lw, 32);
+      g.fillStyle = sp.illicit ? PALETTE.red : PALETTE.green; g.fillText(label, 128, 26);
+      g.fillStyle = ink;
+      g.font = 'bold 38px sans-serif';
+      let lines = wrapText(g, sp.name, 236);
+      if (lines.length > 2) { g.font = 'bold 31px sans-serif'; lines = wrapText(g, sp.name, 236); }
+      lines.forEach((l, k) => g.fillText(l, 128, 112 + (k - (lines.length - 1) / 2) * 40));
+      g.font = 'bold 42px sans-serif';
+      g.fillStyle = mix(ink, PALETTE.yellow, 0.6);
+      g.fillText('$' + sp.price, 128, 190);
+    } else {
+      const ink = mix(PALETTE.foreground, dark ? '#ffffff' : '#000000', 0.55);
+      g.fillStyle = mix(PALETTE.background, special, dark ? 0.4 : 0.35); g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = special; g.lineWidth = 12; g.strokeRect(6, 6, 244, 244);
+      g.fillStyle = ink;
+      if (sp.kind === 'chance') {
+        g.font = 'bold 150px sans-serif'; g.fillStyle = special; g.fillText('?', 128, 112);
+        g.font = 'bold 36px sans-serif'; g.fillStyle = ink; g.fillText('CHANCE', 128, 212);
+      } else {
+        g.font = 'bold 42px sans-serif';
+        const lines = wrapText(g, sp.name.toUpperCase(), 226);
+        lines.forEach((l, k) => g.fillText(l, 128, 112 + (k - (lines.length - 1) / 2) * 48));
+        g.font = 'bold 26px sans-serif';
+        g.fillText({ start: 'COLLECT TAKE', health: 'LEGAL', license: 'LEGAL', tax: 'LEGAL', mob: 'CRIMINAL', raid: 'HEAT CHECK', lockup: 'VISITING', party: 'COLLECT' }[sp.kind], 128, 214);
+      }
+    }
+  });
+}
+function windowTexture(seed) {
+  let n = seed * 7919 + 13;
+  const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  const tex = canvasTexture(128, 128, g => {
+    g.fillStyle = '#' + new THREE.Color(0.1, 0.1, 0.1).getHexString(); g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const v = rnd() < 0.62 ? 1 : 0.3;
+      g.fillStyle = '#' + new THREE.Color(v, v, v).getHexString();
+      g.fillRect(x * 32 + 7, y * 32 + 7, 18, 20);
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+function paintSign(i) {
+  const b = buildings[i], g = b.signCanvas.getContext('2d'), name = G.players[i].name;
+  g.clearRect(0, 0, 512, 128);
+  g.fillStyle = mix(PALETTE.background, PCOL[i], 0.12);
+  g.strokeStyle = PCOL[i]; g.lineWidth = 8;
+  g.beginPath(); g.roundRect(6, 14, 500, 100, 22); g.fill(); g.stroke();
+  let size = 58;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  do { g.font = `bold ${size}px sans-serif`; size -= 3; } while (g.measureText(name).width > 460 && size > 20);
+  g.shadowColor = PCOL[i]; g.shadowBlur = PALETTE.mode === 'dark' ? 16 : 0;
+  g.fillStyle = PALETTE.mode === 'dark' ? mix(PCOL[i], '#ffffff', 0.45) : mix(PCOL[i], '#000000', 0.25);
+  g.fillText(name, 256, 66);
+  g.shadowBlur = 0;
+  b.sign.material.map.needsUpdate = true;
+}
+
+function build() {
+  scene.fog.near = 70; scene.fog.far = 160;
+  const dark = PALETTE.mode === 'dark';
+  if (dark && THREE.EffectComposer) {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.5, 0.8));
+    composer.addPass(new THREE.OutputPass());
+  }
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: PALETTE.background }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+
+  // The city block inside the ring: asphalt with painted streets between the five lots.
+  const street = canvasTexture(512, 512, g => {
+    g.fillStyle = mix(PALETTE.background, PALETTE.foreground, dark ? 0.06 : 0.12); g.fillRect(0, 0, 512, 512);
+    for (let k = 0; k < 2600; k++) { g.fillStyle = mix(PALETTE.background, PALETTE.foreground, 0.02 + ((k * 37) % 17) / 100); g.fillRect((k * 131) % 512, (k * 197) % 512, 2, 2); }
+    g.strokeStyle = mix(PALETTE.background, PALETTE.foreground, 0.3); g.lineWidth = 3; g.setLineDash([18, 14]);
+    for (const y of [150, 400]) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
+    g.setLineDash([]);
+    g.strokeStyle = mix(PALETTE.background, PALETTE.accent, 0.5); g.lineWidth = 4; g.strokeRect(6, 6, 500, 500);
+  });
+  const block = new THREE.Mesh(new THREE.PlaneGeometry(6 * S + 0.1, 6 * S + 0.1), new THREE.MeshStandardMaterial({ map: street, roughness: 0.95 }));
+  block.rotation.x = -Math.PI / 2; block.position.y = 0.02; block.receiveShadow = true;
+  scene.add(block);
+
+  // The ring of 28 spaces.
+  const tileGeo = new THREE.BoxGeometry(S - 0.12, 0.3, S - 0.12);
+  const sideMat = new THREE.MeshStandardMaterial({ color: mix(PALETTE.background, PALETTE.foreground, dark ? 0.3 : 0.4), roughness: 0.8 });
+  const markGeo = new THREE.BoxGeometry(S - 0.3, 0.2, 0.26);
+  markMats = PCOL.map(c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: dark ? 0.9 : 0.25 }));
+  const chanceTex = tileTexture(2);
+  for (let i = 0; i < 28; i++) {
+    const top = new THREE.MeshStandardMaterial({ map: SP[i].kind === 'chance' ? chanceTex : tileTexture(i), roughness: 0.7 });
+    const tile = new THREE.Mesh(tileGeo, [sideMat, sideMat, top, sideMat, sideMat, sideMat]);
+    const [x, z] = tilePos(i);
+    tile.position.set(x, 0.15, z);
+    tile.receiveShadow = true;
+    tile.userData.i = i;
+    scene.add(tile);
+    tiles.push(tile);
+    const mark = new THREE.Mesh(markGeo, markMats[0]);
+    mark.position.set(x, 0.4, z + S / 2 - 0.25);
+    mark.visible = false;
+    scene.add(mark);
+    marks.push(mark);
+  }
+
+  // Tokens: a lathe-turned pawn each; a human's is bigger, with a gem floating over it (set in reset).
+  const pawnGeo = new THREE.LatheGeometry([[0, 0], [0.34, 0], [0.36, 0.08], [0.2, 0.17], [0.12, 0.5], [0.2, 0.6], [0, 0.62]].map(([x, y]) => new THREE.Vector2(x, y)), 20);
+  const headGeo = new THREE.SphereGeometry(0.2, 16, 12), gemGeo = new THREE.OctahedronGeometry(0.16);
+  for (let i = 0; i < 5; i++) {
+    const mat = new THREE.MeshStandardMaterial({ color: PCOL[i], emissive: PCOL[i], emissiveIntensity: 0.3, roughness: 0.35, metalness: 0.2 });
+    const group = new THREE.Group(), body = new THREE.Mesh(pawnGeo, mat), head = new THREE.Mesh(headGeo, mat);
+    head.position.y = 0.76;
+    body.castShadow = head.castShadow = true;
+    group.add(body, head);
+    const gem = new THREE.Mesh(gemGeo, new THREE.MeshStandardMaterial({ color: PALETTE.foreground, emissive: PCOL[i], emissiveIntensity: 1 }));
+    gem.position.y = 1.3;
+    group.add(gem);
+    group.userData.gem = gem;
+    group.userData.mat = mat;
+    scene.add(group);
+    tokens.push(group);
+  }
+  turnRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.64, 32), new THREE.MeshBasicMaterial({ color: PALETTE.foreground, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+  turnRing.rotation.x = -Math.PI / 2;
+  scene.add(turnRing);
+
+  cursor = new THREE.Group();
+  const curMat = new THREE.MeshBasicMaterial({ color: PALETTE.foreground });
+  for (const [x, z, w, d] of [[0, -S / 2 + 0.05, S, 0.08], [0, S / 2 - 0.05, S, 0.08], [-S / 2 + 0.05, 0, 0.08, S], [S / 2 - 0.05, 0, 0.08, S]]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), curMat);
+    bar.position.set(x, 0.34, z);
+    cursor.add(bar);
+  }
+  scene.add(cursor);
+
+  // The skyline: one lot per owner, growing from a crooked shack to a spired tower.
+  const bodyGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const roofGeo = new THREE.BoxGeometry(1, 0.1, 1);
+  const spireGeo = new THREE.ConeGeometry(0.16, 1.4, 8).translate(0, 0.7, 0);
+  for (let i = 0; i < 5; i++) {
+    const tex = windowTexture(i + 1);
+    const mat = new THREE.MeshStandardMaterial({ color: mix(PCOL[i], '#ffffff', 0.35), map: tex, emissive: PCOL[i], emissiveMap: tex, emissiveIntensity: 0.4, roughness: 0.6 });
+    const trim = new THREE.MeshStandardMaterial({ color: mix(PCOL[i], PALETTE.background, 0.5), emissive: PCOL[i], emissiveIntensity: 0.25 });
+    const group = new THREE.Group(), body = new THREE.Mesh(bodyGeo, mat), roof = new THREE.Mesh(roofGeo, trim), spire = new THREE.Mesh(spireGeo, markMats[i]);
+    body.castShadow = roof.castShadow = true;
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = 512; signCanvas.height = 128;
+    const signTex = new THREE.CanvasTexture(signCanvas);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex, transparent: true }));
+    sign.scale.set(2.5, 0.625, 1);
+    group.add(body, roof, spire, sign);
+    group.position.set((i - 2) * 2.6, 0.02, -1.2);
+    scene.add(group);
+    buildings.push({ group, body, roof, spire, sign, signCanvas, tex, mat, h: 0.7, w: 1.5 });
+  }
+
+  // Dice with drawn pips.
+  const pips = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+  const dieMats = [1, 6, 2, 5, 3, 4].map(v => new THREE.MeshStandardMaterial({ roughness: 0.4, map: canvasTexture(128, 128, g => {
+    g.fillStyle = mix(PALETTE.foreground, '#ffffff', dark ? 0.3 : 0.9); g.fillRect(0, 0, 128, 128);
+    g.fillStyle = mix(PALETTE.background, '#000000', dark ? 0.2 : 0.7);
+    for (const [x, y] of pips[v]) { g.beginPath(); g.arc(64 + x * 34, 64 + y * 34, 13, 0, Math.PI * 2); g.fill(); }
+  }) }));
+  for (let k = 0; k < 2; k++) {
+    const die = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95), dieMats);
+    die.position.set(k ? 0.8 : -0.8, 0.5, 4.3);
+    die.castShadow = true;
+    scene.add(die);
+    dice.push(die);
+  }
+
+  // Dust in the club lights, and confetti for openings.
+  const dustPos = new Float32Array(140 * 3);
+  for (let k = 0; k < 140; k++) dustPos.set([(Math.random() - 0.5) * 22, Math.random() * 9, (Math.random() - 0.5) * 22], k * 3);
+  dust = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dustPos, 3)), new THREE.PointsMaterial({ color: mix(PALETTE.accent, PALETTE.foreground, 0.4), size: 0.07, transparent: true, opacity: dark ? 0.7 : 0.35 }));
+  scene.add(dust);
+  const cPos = new Float32Array(240 * 3).fill(-99);
+  confetti = { pts: new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(cPos, 3)), new THREE.PointsMaterial({ color: PALETTE.foreground, size: 0.2 })), vel: new Float32Array(240 * 3), life: new Float32Array(240), next: 0 };
+  confetti.pts.frustumCulled = false;
+  scene.add(confetti.pts);
+
+  // The five seats on the title screen: club names, bot or human, and each bot's skill. Kept between games.
+  const kept = FIXED_SEED ? null : saved.get('seats', null);
+  seats = [0, 1, 2, 3, 4].map(i => {
+    const o = Array.isArray(kept) && kept[i] && typeof kept[i] === 'object' ? kept[i] : {};
+    const name = i === 0 ? (FIXED_SEED ? null : saved.get('club', null)) : o.name;
+    return { human: i === 0 || o.human === true, skill: [1, 2, 3, 4, 5].includes(o.skill) ? o.skill : 3, name: (typeof name === 'string' && name.trim().slice(0, 18)) || seatDefault(i) };
+  });
+  $('seats').innerHTML = seats.map((seat, i) => `<div class="seat" data-seat="${i}" style="--c:${PCOL[i]}"><i></i>
+    <input class="nm" ${i === 0 ? 'id="clubname"' : ''} maxlength="18" spellcheck="false" autocomplete="off" value="${esc(seat.name)}">
+    ${i === 0 ? '<span class="dim" style="text-align:center">Human</span><span></span>' : `<button class="act kind"></button>
+    <span class="skill"><input type="range" min="1" max="5" step="1" aria-label="Bot skill"><span class="dim"></span></span>`}</div>`).join('');
+  paintSeats();
+  $('seats').addEventListener('click', event => {
+    const i = event.target.closest('button.kind')?.closest('.seat').dataset.seat;
+    if (i) { seats[i].human = !seats[i].human; paintSeats(); }
+  });
+  $('seats').addEventListener('input', event => {
+    const seat = seats[event.target.closest('.seat').dataset.seat];
+    if (event.target.type === 'range') seat.skill = Number(event.target.value); else seat.name = event.target.value;
+    paintSeats();
+  });
+  $('seats').addEventListener('keydown', event => {
+    if (event.code === 'Escape') return event.target.blur();       // Esc still reaches the frame
+    if (event.target.type === 'range') { if (event.code.startsWith('Arrow')) event.stopPropagation(); return; }   // arrows slide; Space still starts
+    if (!event.target.matches('.nm')) return;
+    event.stopPropagation();
+    if (event.code === 'Enter') { event.target.blur(); if (state === 'title') startRound(); }
+  });
+  $('seats').addEventListener('keyup', event => { if (event.target.matches('.nm')) event.stopPropagation(); });
+  const nameEl = $('clubname');
+  if (!FIXED_SEED && saved.get('club', null) === null) { nameEl.focus(); nameEl.select(); }
+  for (const id of ['bar', 'card']) $(id).addEventListener('click', event => {
+    const act = event.target.closest('[data-act]')?.dataset.act;
+    if (act) clickQ.add(act);
+  });
+  saveExists = !FIXED_SEED && saved.get('state', null) !== null;
+}
+
+const seatDefault = i => i === 0 ? DEFAULT_CLUB : RIVALS[i - 1].name;
+function paintSeats() {
+  for (const row of $('seats').children) {
+    const i = Number(row.dataset.seat), seat = seats[i];
+    if (!i) continue;
+    row.classList.toggle('human', seat.human);
+    const kind = row.querySelector('.kind'), html = `<b>${i + 1}</b>${seat.human ? 'Human' : 'Bot'}`;
+    if (kind.innerHTML !== html) kind.innerHTML = html;
+    kind.classList.toggle('human', seat.human);
+    row.querySelector('input[type=range]').value = seat.skill;
+    row.querySelector('.skill span').textContent = SKILLS[seat.skill - 1];
+  }
+  if (!FIXED_SEED) saved.set('seats', seats.map(seat => ({ human: seat.human, skill: seat.skill, name: seat.name })));
+}
+
+function resized() {
+  fitCamera(8 * S + 0.6, 8 * S + 3.4, { tilt: 1.14, target: [0, 0.4, 1.3], margin: 0.94 });
+  composer?.setSize(innerWidth, innerHeight);
+}
+
+function reset() {
+  clickQ.clear();
+  seats.forEach((seat, i) => { seat.name = String(seat.name ?? '').trim().slice(0, 18) || seatDefault(i); });
+  const name = seats[0].name;
+  let s = !FIXED_SEED && !wantFresh ? saved.get('state', null) : null;
+  wantFresh = false;
+  if (!(s && (s.v === 1 || s.v === 2) && Array.isArray(s.players) && s.players.length === 5 && Array.isArray(s.owner) && s.owner.length === 28 && Array.isArray(s.log))) s = null;
+  G = s ?? newGame(name);
+  G.v = 2;
+  G.players.forEach((p, i) => Object.assign(p, { name: seats[i].name, human: seats[i].human, skill: seats[i].skill }));   // the seats as set now, in a game carried on too
+  if (!(G.players[G.view]?.human && !G.players[G.view].out)) G.view = Math.max(0, G.players.findIndex(p => p.human && !p.out));
+  if (!FIXED_SEED) saved.set('club', name);
+  inspect = G.players[G.view].pos;
+  const solo = soloHuman();
+  for (let i = 0; i < 5; i++) {
+    paintSign(i);
+    const [x, z] = tilePos(G.players[i].pos);
+    tokens[i].position.set(x + SLOT[i][0], 0.3, z + SLOT[i][1]);
+    buildings[i].h = LEVELS[G.players[i].level - 1].h;
+    const human = G.players[i].human;
+    tokens[i].scale.setScalar(human ? (solo ? 1.4 : 1.2) : 1);
+    tokens[i].userData.gem.visible = human;
+    tokens[i].userData.mat.emissiveIntensity = human ? 0.6 : 0.3;
+  }
+  beginTurn(false);
+}
+
+function burst(x, y, z, color) {
+  confetti.pts.material.color.set(color);
+  const pos = confetti.pts.geometry.attributes.position;
+  for (let k = 0; k < 80; k++) {
+    const j = confetti.next = (confetti.next + 1) % 240, a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 2.5;
+    pos.setXYZ(j, x, y, z);
+    confetti.vel.set([Math.cos(a) * r, 2 + Math.random() * 4, Math.sin(a) * r], j * 3);
+    confetti.life[j] = 1.2 + Math.random() * 0.8;
+  }
+}
+
+const FACE_UP = { 1: [0, 0, Math.PI / 2], 2: [0, 0, 0], 3: [-Math.PI / 2, 0, 0], 4: [Math.PI / 2, 0, 0], 5: [Math.PI, 0, 0], 6: [0, 0, -Math.PI / 2] };
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+function draw(dt) {
+  if (state !== 'paused') clockT += dt;
+  const live = state !== 'paused';
+
+  for (let i = 0; i < 5; i++) {
+    const p = G.players[i], tok = tokens[i], [x, z] = tilePos(p.pos);
+    const tx = x + SLOT[i][0], tz = z + SLOT[i][1];
+    tok.visible = !p.out;
+    if (live) {
+      tok.position.x = THREE.MathUtils.damp(tok.position.x, tx, 16, dt);
+      tok.position.z = THREE.MathUtils.damp(tok.position.z, tz, 16, dt);
+      const far = Math.min(1, Math.hypot(tok.position.x - tx, tok.position.z - tz) / S);
+      tok.position.y = 0.3 + Math.sin(far * Math.PI) * 0.7 + far * 0.2;
+      if (tok.userData.gem.visible) { tok.userData.gem.rotation.y += dt * 2; tok.userData.gem.position.y = 1.3 + Math.sin(clockT * 3) * 0.08; }
+    }
+
+    const b = buildings[i], L = LEVELS[p.level - 1];
+    b.h = THREE.MathUtils.damp(b.h, L.h, 5, dt);
+    b.w = THREE.MathUtils.damp(b.w, L.w, 5, dt);
+    b.body.scale.set(b.w, b.h, b.w);
+    b.tex.repeat.set(1, Math.max(0.5, b.h * 0.8));
+    b.roof.scale.set(b.w + 0.16, 1, b.w + 0.16);
+    b.roof.position.y = b.h + 0.05;
+    b.spire.visible = p.level >= 8;
+    b.spire.position.y = b.h + 0.1;
+    b.sign.position.y = b.h + (p.level >= 8 ? 2.0 : 0.6);
+    b.group.rotation.z = p.level === 1 ? 0.07 : 0;            // the dive leans
+    b.mat.emissiveIntensity = p.out ? 0 : (PALETTE.mode === 'dark' ? 1 : 0.35) * (0.2 + p.level * 0.13) * (0.88 + 0.12 * Math.sin(clockT * 2.3 + i * 1.7));
+    b.group.scale.setScalar(i === G.turn && state === 'playing' ? 1.04 : 1);
+  }
+
+  for (let s = 0; s < 28; s++) {
+    const o = G.owner[s];
+    marks[s].visible = o !== null;
+    if (o !== null) marks[s].material = markMats[o];
+  }
+
+  const rolling = G.phase === 'rolling' && state === 'playing';
+  dice.forEach((die, k) => {
+    if (rolling) {
+      die.rotation.x += dt * (11 + k * 3); die.rotation.z += dt * (9 - k * 2); die.rotation.y += dt * 5;
+      die.position.y = 0.6 + Math.abs(Math.sin(clockT * 14 + k)) * 0.9;
+    } else if (live) {
+      _q.setFromEuler(_e.set(...FACE_UP[G.dice[k]]));
+      die.quaternion.slerp(_q, 1 - Math.exp(-18 * dt));
+      die.position.y = THREE.MathUtils.damp(die.position.y, 0.5, 14, dt);
+    }
+  });
+
+  const [cx, cz] = tilePos(inspect);
+  cursor.position.set(cx, 0, cz);
+  const cur = tokens[G.turn];
+  turnRing.position.set(cur.position.x, 0.33, cur.position.z);
+  turnRing.scale.setScalar(1 + 0.12 * Math.sin(clockT * 6));
+  turnRing.material.color.set(PCOL[G.turn]);
+  turnRing.visible = state === 'playing' || state === 'paused';
+
+  if (pointer.x !== lastPX || pointer.y !== lastPY) {
+    lastPX = pointer.x; lastPY = pointer.y;
+    const hit = pick(tiles);
+    if (hit) inspect = hit.object.userData.i;
+  }
+
+  if (live) {
+    const dp = dust.geometry.attributes.position;
+    for (let k = 0; k < dp.count; k++) { let y = dp.getY(k) + dt * 0.25; if (y > 9) y = 0; dp.setY(k, y); }
+    dp.needsUpdate = true;
+    const cp = confetti.pts.geometry.attributes.position;
+    for (let k = 0; k < 240; k++) {
+      if (confetti.life[k] <= 0) continue;
+      confetti.life[k] -= dt;
+      confetti.vel[k * 3 + 1] -= 7 * dt;
+      if (confetti.life[k] <= 0) cp.setXYZ(k, 0, -99, 0);
+      else cp.setXYZ(k, cp.getX(k) + confetti.vel[k * 3] * dt, cp.getY(k) + confetti.vel[k * 3 + 1] * dt, cp.getZ(k) + confetti.vel[k * 3 + 2] * dt);
+    }
+    cp.needsUpdate = true;
+  }
+  renderUI();
+}
+
+// ---------------------------------------------------------------- panels
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _html = {};
+function setHTML(id, html) {
+  if (_html[id] === html) return;
+  _html[id] = html;
+  $(id).innerHTML = html;
+}
+const btn = (act, key, label, cls = '') => `<button class="act ${cls}" data-act="${act}"><b>${key}</b>${label}</button>`;
+function renderUI() {
+  if (document.body.dataset.state !== state) document.body.dataset.state = state;
+  if (state === 'title') {
+    $('resume').hidden = !saveExists;
+    $('startword').textContent = saveExists ? 'to carry on your empire' : 'to open the doors';
+    return;
+  }
+  const now = performance.now(), me = G.players[G.view] ?? G.players[0], p = G.players[G.turn], human = isHuman() && state === 'playing', solo = soloHuman();
+
+  setHTML('players', G.players.map((q, i) => {
+    const d = deltas[i], show = now < d.until && d.n !== 0;
+    return `<div class="prow ${i === G.turn ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PCOL[i]}">
+      <div class="pn">${show ? `<span class="delta ${d.n > 0 ? 'up' : 'down'}">${d.n > 0 ? '+' : '−'}${money(Math.abs(d.n))}</span>` : ''}<i></i>${esc(q.name)}${q.human && solo ? ' (you)' : ''}</div>
+      <div class="dim">${q.out ? 'Closed down' : `${LEVELS[q.level - 1].name} · ${LEVELS[q.level - 1].where}`}</div>
+      <div class="pips">${LEVELS.map((_, k) => `<b class="${k < q.level ? 'on' : ''}"></b>`).join('')}</div>
+      <div class="ps"><span class="cash">${money(q.cash)}</span><span class="${q.heat ? 'heat' : 'dim'}">heat ${q.heat}</span><span class="dim">${bizOf(i).length} biz</span><span class="dim" title="${q.human ? 'Human' : SKILLS[q.skill - 1]}">${q.human ? 'human' : 'bot ' + q.skill}</span></div>
+    </div>`;
+  }).join(''));
+
+  const sp = SP[inspect];
+  let info = `<h3>${esc(sp.name)}</h3>`;
+  if (sp.kind === 'biz') {
+    const o = G.owner[inspect];
+    info += `<div class="row"><span class="dim">${DISTRICTS[Math.floor(inspect / 7)]}</span><span style="color:var(--${sp.illicit ? 'red' : 'green'})">${sp.illicit ? 'Illicit · +1 heat' : 'Legit'}</span></div>
+      <div class="row"><span>Price</span><span>${money(sp.price)}</span></div>
+      <div class="row"><span>Rivals pay</span><span>${money(feeFor(inspect))}</span></div>
+      <div class="row"><span>Pays per lap</span><span>${money(incomeFor(inspect))}</span></div>
+      <div class="row"><span>Owner</span><span style="color:${o === null ? 'inherit' : PCOL[o]}">${o === null ? 'for sale' : esc(G.players[o].name)}</span></div>`;
+  } else info += `<p>${esc(sp.desc)}</p>`;
+  if (me.level < 8) info += `<p class="dim" style="margin-top:8px;border-top:1px solid;padding-top:6px">${solo ? 'Your' : esc(me.name) + '’s'} take per lap: ${money(TAKE[me.level - 1] + bizOf(me.i).reduce((a, s) => a + incomeFor(s), 0))}<br>Next: ${LEVELS[me.level].name}, ${money(UPCOST[me.level - 1])}</p>`;
+  setHTML('side', info);
+
+  setHTML('log', G.log.slice(-6).map(l => `<div style="--c:${l.c === null ? 'var(--muted)' : PCOL[l.c]}">${esc(l.t)}</div>`).join(''));
+
+  let bar = '';
+  const msg = G.msg ? `<div class="msg">${esc(G.msg)}</div>` : '';
+  if (state === 'playing' || state === 'paused') {
+    if (human && G.phase === 'pre') {
+      const cost = UPCOST[p.level - 1];
+      bar = `${msg || `<div class="msg">${solo ? 'Your move.' : `<b style="color:${PCOL[p.i]}">${esc(p.name)}</b>, your move.`}</div>`}${btn('action', 'Space', 'Roll', 'main')}`
+        + btn('upgrade', 'U', `Upgrade to ${LEVELS[p.level].name} ${money(cost)}`, p.cash >= cost ? '' : 'off')
+        + (p.heat > 0 ? btn('bribe', 'B', `Bribe the cops ${money(bribeCost(p))}`, p.cash >= bribeCost(p) ? '' : 'off') : '');
+    } else if (human && G.phase === 'buy') {
+      const s = p.pos, b = SP[s];
+      bar = `<div class="msg">${esc(b.name)} is for sale: ${money(b.price)}. Rivals pay ${money(feeFor(s))}, and it earns ${money(incomeFor(s))} a lap${b.illicit ? '. <span style="color:var(--red)">Illicit: +1 heat</span>' : ''}.</div>${btn('action', 'Space', 'Buy', 'main')}${btn('no', 'N', 'Pass')}`;
+    } else if (G.phase === 'card' || G.phase === 'choice') {
+      bar = `<div class="msg dim">${esc(p.name)} draws a Chance card…</div>`;
+    } else {
+      bar = msg || `<div class="msg dim">${human ? 'Rolling…' : `${esc(p.name)} is up…`}</div>`;
+      if (!isHuman()) bar += `<div class="dim" style="font-size:12px"><span class="key">F</span> fast-forward bots: ${fast ? 'on' : 'off'}</div>`;
+    }
+  }
+  setHTML('bar', bar);
+
+  let card = '';
+  if (G.card && (state === 'playing' || state === 'paused')) {
+    const c = CARDS[G.card.id], mine = G.players[G.card.who].human && !AUTO;
+    const cls = c.tag === 'LUCKY BREAK' ? 'good' : c.tag === 'OPPORTUNITY' ? '' : 'bad';
+    card = `<div class="tag ${cls}">CHANCE · ${c.tag}</div><div class="dim" style="font-size:13px">drawn by <span style="color:${PCOL[G.card.who]}">${esc(G.players[G.card.who].name)}</span></div>
+      <p class="t">${esc(c.t)}</p><p class="r">${esc(c.r)}</p>`
+      + (mine ? (c.yes ? btn('action', 'Space', 'Do it', 'main') + btn('no', 'N', c.no ? 'Refuse' : 'Walk away') : btn('action', 'Space', 'OK', 'main')) : '');
+  }
+  setHTML('card', card);
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best) + ' rounds';
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best) + ' rounds'; }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>
